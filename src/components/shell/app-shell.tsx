@@ -30,7 +30,7 @@ export function AppShell({ main, soon, filters, user, brand, children }: Props) 
       {/* Menú lateral: fijo en escritorio, cajón en pantallas chicas */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 bg-sidebar transition-transform lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 w-60 bg-sidebar transition-transform lg:translate-x-0 print:hidden",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -40,8 +40,8 @@ export function AppShell({ main, soon, filters, user, brand, children }: Props) 
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setOpen(false)} />}
 
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+      <div className="lg:pl-60 print:pl-0">
+        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur print:hidden">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:px-6">
             <button
               type="button"
@@ -72,7 +72,7 @@ export function AppShell({ main, soon, filters, user, brand, children }: Props) 
             </div>
           </div>
         </header>
-        <main className="px-4 py-6 lg:px-6">{children}</main>
+        <main className="px-4 py-6 lg:px-6 print:p-0">{children}</main>
       </div>
     </div>
   );

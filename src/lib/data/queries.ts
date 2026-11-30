@@ -11,13 +11,13 @@ import {
   meetings,
   metrics,
   PREVIOUS_MONTH,
-  reports,
   tasks,
   users,
 } from "./seed";
 import type { Filters } from "../filters";
 import type { Budget, Client, Currency, Report, User } from "../types";
 import { getFxRate, type FxRate } from "../fx";
+import { allReports, getEntry, type ReportEdits, type ReportVersion } from "./report-store";
 
 // Capa de acceso a datos. Todas las consultas pasan por el alcance del usuario:
 // un cliente o un trafficker nunca reciben datos de clientes que no le tocan.
@@ -239,7 +239,7 @@ export async function getOverview(user: User, f: Filters): Promise<Overview> {
     const spentForBudget = cp.reduce((s, p) => s + p.spent, 0);
     const order: PaceStatus[] = ["ok", "amarillo", "rojo"];
     const worstPace = cp.reduce<PaceStatus>((w, p) => (order.indexOf(p.status) > order.indexOf(w) ? p.status : w), "ok");
-    const creps = reports.filter((r) => r.clientId === client.id);
+    const creps = allReports().filter((r) => r.clientId === client.id);
     const lastPublished =
       creps.filter((r) => r.status === "publicado" && r.type !== "benchmark").sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0] ?? null;
     return {
@@ -293,7 +293,7 @@ export async function getOverview(user: User, f: Filters): Promise<Overview> {
     paces,
     clientRows,
     daily: [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    reportsToReview: reports
+    reportsToReview: allReports()
       .filter((r) => clientIds.has(r.clientId) && r.status !== "publicado")
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     openTasks: tasks.filter((t) => clientIds.has(t.clientId) && t.status !== "hecho").length,
@@ -306,7 +306,7 @@ export async function getOverview(user: User, f: Filters): Promise<Overview> {
 /** Reportes visibles. El cliente solo ve los publicados. */
 export function getReports(user: User, f: Pick<Filters, "cliente" | "marca">) {
   const ids = new Set(scopedClientIds(user, { ...f, moneda: "ARS" }));
-  return reports
+  return allReports()
     .filter((r) => ids.has(r.clientId) && (user.role !== "cliente" || r.status === "publicado"))
     .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd));
 }
@@ -314,4 +314,177 @@ export function getReports(user: User, f: Pick<Filters, "cliente" | "marca">) {
 export function getMeetings(user: User) {
   const ids = new Set(visibleClientIds(user));
   return meetings.filter((m) => ids.has(m.clientId));
+}
+
+// ---------------------------------------------------------------------------
+// Reportes: datos del período + textos editables
+
+export interface ReportChannel {
+  platform: "meta" | "google";
+  currency: Currency; // moneda en la que factura la cuenta
+  native: Totals; // en esa moneda
+}
+
+export interface ReportView {
+  report: Report;
+  client: Client;
+  currency: Currency;
+  fx: FxRate;
+  totals: Totals;
+  prevTotals: Totals;
+  prevLabel: string;
+  channels: ReportChannel[];
+  campaigns: CampaignRow[];
+  daily: { date: string; spend: number; results: number }[];
+  edits: ReportEdits;
+  suggested: Pick<ReportEdits, "intro" | "conclusions">;
+  history: ReportVersion[];
+  canEdit: boolean;
+}
+
+function addDays(iso: string, n: number) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetween(a: string, b: string) {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5) + 1;
+}
+
+export function clientCurrency(clientId: string): Currency {
+  const accs = accounts.filter((a) => a.clientId === clientId);
+  return accs.length > 0 && accs.every((a) => a.currency === "USD") ? "USD" : "ARS";
+}
+
+export async function getReportView(user: User, id: string): Promise<ReportView | null> {
+  const entry = getEntry(id);
+  if (!entry) return null;
+  const report = entry.report;
+  const client = getClient(user, report.clientId);
+  if (!client) return null; // fuera de su alcance
+  if (user.role === "cliente" && report.status !== "publicado") return null;
+
+  const fx = await getFxRate();
+  const currency = clientCurrency(client.id);
+  const f: Filters = { cliente: client.id, marca: report.brandId, moneda: currency };
+  const len = daysBetween(report.periodStart, report.periodEnd);
+  const prevQ = { from: addDays(report.periodStart, -len), to: addDays(report.periodStart, -1) };
+  const rows = rowsFor(user, f, { from: report.periodStart, to: report.periodEnd });
+  const prevRows = rowsFor(user, f, prevQ);
+
+  const channels: ReportChannel[] = (["meta", "google"] as const)
+    .map((platform) => {
+      const pr = rows.filter((r) => r.c.platform === platform);
+      if (pr.length === 0) return null;
+      const cur = pr[0].currency;
+      const native = emptyTotals();
+      for (const { m } of pr) {
+        native.spend += m.spend;
+        native.revenue += m.revenue;
+        native.impressions += m.impressions;
+        native.clicks += m.clicks;
+        native.results += m.results;
+      }
+      return native.spend > 0 ? { platform, currency: cur, native } : null;
+    })
+    .filter((x): x is ReportChannel => x !== null);
+
+  const campMap = new Map<string, CampaignRow>();
+  const dailyMap = new Map<string, { date: string; spend: number; results: number }>();
+  for (const { m, c, currency: from } of rows) {
+    let r = campMap.get(c.id);
+    if (!r) {
+      r = { id: c.id, name: c.name, clientId: c.clientId, brandName: brands.find((b) => b.id === c.brandId)?.name ?? "", platform: c.platform, type: c.type, mode: c.mode, objective: c.objective, totals: emptyTotals() };
+      campMap.set(c.id, r);
+    }
+    const spend = toCurrency(m.spend, from, currency, fx);
+    r.totals.spend += spend;
+    r.totals.revenue += toCurrency(m.revenue, from, currency, fx);
+    r.totals.impressions += m.impressions;
+    r.totals.clicks += m.clicks;
+    r.totals.results += m.results;
+    const d = dailyMap.get(m.date) ?? { date: m.date, spend: 0, results: 0 };
+    d.spend += spend;
+    d.results += m.results;
+    dailyMap.set(m.date, d);
+  }
+
+  const totals = sumTotals(rows, currency, fx);
+  const prevTotals = sumTotals(prevRows, currency, fx);
+  const camps = [...campMap.values()].filter((c) => c.totals.spend > 0).sort((a, b) => b.totals.spend - a.totals.spend);
+  const suggested = suggestTexts(client, totals, prevTotals, camps, channels, currency, report);
+
+  return {
+    report,
+    client,
+    currency,
+    fx,
+    totals,
+    prevTotals,
+    prevLabel: `${prevQ.from.slice(8)}/${prevQ.from.slice(5, 7)} al ${prevQ.to.slice(8)}/${prevQ.to.slice(5, 7)}`,
+    channels,
+    campaigns: camps,
+    daily: [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    edits: entry.edits ?? { ...suggested, hidden: [], overrides: {} },
+    suggested,
+    history: [...entry.history].reverse(),
+    canEdit: user.role !== "cliente",
+  };
+}
+
+function fmtMoney(n: number, c: Currency) {
+  const digits = c === "USD" ? 2 : 0;
+  return `${c === "USD" ? "US$" : "$"} ${n.toLocaleString("es-AR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+// Textos sugeridos a partir de los datos. En la versión final los redacta
+// Claude con el mismo contexto; el equipo siempre los puede editar.
+function suggestTexts(
+  client: Client,
+  t: Totals,
+  prev: Totals,
+  camps: CampaignRow[],
+  channels: ReportChannel[],
+  cur: Currency,
+  report: Report,
+) {
+  const label = client.resultLabel.toLowerCase();
+  const results = Math.round(t.results);
+  const intro =
+    client.objective === "ecommerce" && t.revenue > 0
+      ? `${results} ${label} y ${fmtMoney(t.revenue, cur)} en ingresos atribuidos, con ${fmtMoney(t.spend, cur)} invertidos (ROAS ${(t.revenue / t.spend).toFixed(1).replace(".", ",")}).`
+      : `${results} ${label} con ${fmtMoney(t.spend, cur)} invertidos.`;
+
+  const lines: string[] = [];
+  if (prev.results > 0) {
+    const d = t.results / prev.results - 1;
+    const cprNow = t.results > 0 ? t.spend / t.results : 0;
+    const cprPrev = prev.spend / prev.results;
+    lines.push(
+      `Los resultados ${d >= 0 ? "subieron" : "bajaron"} ${Math.abs(Math.round(d * 100))}% contra el período anterior, y el costo por resultado ${cprNow <= cprPrev ? "bajó" : "subió"} de ${fmtMoney(cprPrev, cur)} a ${fmtMoney(cprNow, cur)}.`,
+    );
+  }
+  const perf = camps.filter((c) => c.totals.results >= 1);
+  if (perf.length > 0) {
+    const best =
+      client.objective === "ecommerce"
+        ? [...perf].sort((a, b) => b.totals.revenue / b.totals.spend - a.totals.revenue / a.totals.spend)[0]
+        : [...perf].sort((a, b) => a.totals.spend / a.totals.results - b.totals.spend / b.totals.results)[0];
+    lines.push(
+      client.objective === "ecommerce"
+        ? `La campaña más rentable fue ${best.name}, con ROAS ${(best.totals.revenue / best.totals.spend).toFixed(1).replace(".", ",")}. Conviene sostenerle el presupuesto.`
+        : `La campaña con mejor costo fue ${best.name}: ${fmtMoney(best.totals.spend / best.totals.results, cur)} por ${label.replace(/s$/, "")}.`,
+    );
+  }
+  if (channels.length === 2) {
+    lines.push("Meta y Google se reportan juntos: los resultados se suman arriba y la inversión de cada canal se muestra en su moneda.");
+  }
+  const br = camps.filter((c) => c.type === "BR");
+  if (br.length > 0) {
+    const imp = br.reduce((s, c) => s + c.totals.impressions, 0);
+    lines.push(`Las campañas de branding sumaron ${Math.round(imp / 1000).toLocaleString("es-AR")} mil impresiones; su objetivo es alcance, no ${label}.`);
+  }
+  lines.push(report.type === "mensual" ? "Próximo mes: reforzar lo que mejor rindió y renovar creativos de los anuncios con más frecuencia." : "Próxima semana: seguir el ritmo de inversión y probar un creativo nuevo en la campaña principal.");
+  return { intro, conclusions: lines.join("\n\n") };
 }
