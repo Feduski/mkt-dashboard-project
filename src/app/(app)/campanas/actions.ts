@@ -6,7 +6,9 @@ import { requireRole } from "@/lib/auth";
 import { getClient } from "@/lib/data/queries";
 import { draftInScope } from "@/lib/data/modules";
 import { accounts } from "@/lib/data/seed";
-import { deleteDraft, setDraftStatus, upsertDraft } from "@/lib/data/work-store";
+import { deleteDraft, dropPendingImport, getPendingImport, savePendingImport, setDraftStatus, upsertDraft } from "@/lib/data/work-store";
+import { visibleClientIds } from "@/lib/data/queries";
+import { mapRows, parseTable, sheetCsvUrl, type ImportRow } from "@/lib/sheet-import";
 import type { DraftStatus } from "@/lib/types";
 
 function done(back: string): never {
@@ -58,4 +60,49 @@ export async function removeDraft(id: string, back: string) {
   const user = await requireRole("admin", "equipo");
   if (draftInScope(user, id)) deleteDraft(id);
   done(back);
+}
+
+/** Lee la planilla (link o contenido pegado), valida cada fila y muestra la vista previa. */
+export async function previewImport(back: string, formData: FormData) {
+  const user = await requireRole("admin", "equipo");
+  const url = str(formData, "url");
+  const pasted = String(formData.get("pasted") ?? "");
+  const sep = back.includes("?") ? "&" : "?";
+  let text = pasted;
+  let source = "Contenido pegado";
+  if (url) {
+    const csvUrl = sheetCsvUrl(url);
+    if (!csvUrl) redirect(`${back}${sep}importar=1&error=link`);
+    try {
+      const res = await fetch(csvUrl, { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(8000) });
+      const body = await res.text();
+      // Si la hoja no es pública, Google devuelve la página de login en HTML
+      if (!res.ok || /<html/i.test(body.slice(0, 500))) throw new Error("privada");
+      text = body;
+      source = "Google Sheets";
+    } catch {
+      redirect(`${back}${sep}importar=1&error=acceso`);
+    }
+  }
+  if (!text.trim()) redirect(`${back}${sep}importar=1&error=vacio`);
+  const { rows, missing } = mapRows(parseTable(text), visibleClientIds(user));
+  if (rows.length === 0) redirect(`${back}${sep}importar=1&error=vacio`);
+  const id = savePendingImport<ImportRow>({ by: user.id, source, rows, missing });
+  redirect(`${back}${sep}importar=${id}`);
+}
+
+export async function confirmImport(importId: string, back: string) {
+  const user = await requireRole("admin", "equipo");
+  const p = getPendingImport<ImportRow>(importId, user.id);
+  if (!p) done(back);
+  const allowed = new Set(visibleClientIds(user));
+  let n = 0;
+  for (const r of p.rows) {
+    if (!r.draft || !allowed.has(r.draft.clientId)) continue;
+    upsertDraft({ ...r.draft, status: "borrador", updatedBy: user.id });
+    n++;
+  }
+  dropPendingImport(importId);
+  revalidatePath("/", "layout");
+  redirect(`${back}${back.includes("?") ? "&" : "?"}importadas=${n}`);
 }

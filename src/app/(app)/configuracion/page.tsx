@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { clients } from "@/lib/data/seed";
 import { allAgencies, allUsers, getFxManual } from "@/lib/data/work-store";
 import { getFxRate } from "@/lib/fx";
+import { aiEnabled } from "@/lib/ai";
 import { num } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -213,6 +214,21 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
                   <button className="h-8 rounded-md border bg-card px-3 text-xs font-medium hover:bg-muted">Guardar</button>
                 </div>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Redacción con IA</CardTitle>
+                <CardDescription>Bajada y conclusiones de los reportes redactadas por Claude a partir de los números</CardDescription>
+              </div>
+              <Badge variant={aiEnabled() ? "success" : "outline"}>{aiEnabled() ? "Activa" : "Sin clave"}</Badge>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              {aiEnabled()
+                ? "Desde cualquier reporte, en Editar, el botón Redactar con IA arma los textos. Siempre quedan para revisar antes de publicar."
+                : "Se activa al cargar la variable ANTHROPIC_API_KEY en el servidor (en Vercel: Settings → Environment Variables). Mientras tanto se usa el texto sugerido armado con los datos."}
             </CardContent>
           </Card>
         </div>

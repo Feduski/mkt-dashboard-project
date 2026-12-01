@@ -29,6 +29,11 @@ Abrir http://localhost:3000 y elegir un usuario de ejemplo en el login.
 - Ficha de cliente en `/clientes/[id]` y Configuración (usuarios, accesos,
   marca de cada agencia y tipo de cambio fijo o automático).
 
+## Variables de entorno
+
+- `ANTHROPIC_API_KEY` (opcional): activa "Redactar con IA" en los reportes.
+  Sin ella se usa el texto sugerido armado con los datos.
+
 ## Stack
 
 Next.js 15 (App Router) + TypeScript + Tailwind, componentes estilo shadcn/ui,

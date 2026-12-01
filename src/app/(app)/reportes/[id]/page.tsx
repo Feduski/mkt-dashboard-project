@@ -12,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Delta, PlatformBadge, ReportStatusBadge } from "@/components/dashboard/bits";
 import { PrintButton, ReportChart } from "@/components/reports/report-chart";
 import { BenchmarkView } from "@/components/reports/benchmark-view";
-import { changeStatus, saveReport } from "../actions";
+import { changeStatus, draftWithAI, saveReport } from "../actions";
+import { aiEnabled } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -68,7 +69,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <div className={cn("grid gap-6", v.canEdit && "xl:grid-cols-[1fr_260px]")}>
         <div className="min-w-0">
           {v.canEdit && !isBenchmark && <ConsistencyWarnings v={v} />}
-          {editing && <Editor v={v} qs={qs} />}
+          {editing && <Editor v={v} qs={qs} ia={typeof sp.ia === "string" ? sp.ia : undefined} />}
           {isBenchmark ? <BenchmarkView client={v.client.name} /> : <ReportBody v={v} />}
         </div>
         {v.canEdit && (
@@ -313,7 +314,8 @@ function ReportBody({ v }: { v: ReportView }) {
   );
 }
 
-function Editor({ v, qs }: { v: ReportView; qs: string }) {
+function Editor({ v, qs, ia }: { v: ReportView; qs: string; ia?: string }) {
+  const ai = aiEnabled();
   const kpis = kpiValues(v);
   const hidden = new Set(v.edits.hidden);
   const id = v.report.id;
@@ -323,10 +325,26 @@ function Editor({ v, qs }: { v: ReportView; qs: string }) {
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Pencil className="size-4" /> Editar reporte
         </h2>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Sparkles className="size-3.5" /> Los textos arrancan con una sugerencia armada a partir de los datos
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">{ai ? "La IA redacta a partir de los números del período" : "Los textos arrancan con una sugerencia armada a partir de los datos"}</span>
+          <button
+            formAction={draftWithAI.bind(null, id, qs)}
+            formNoValidate
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent/70"
+          >
+            <Sparkles className="size-3.5" /> {ai ? "Redactar con IA" : "Volver a la sugerencia"}
+          </button>
+        </div>
       </div>
+      {ia && (
+        <p className={cn("mb-4 rounded-md px-3 py-2 text-xs", ia === "error" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
+          {ia === "ok"
+            ? "Textos redactados con IA. Revisalos antes de publicar: quedan como una versión nueva y se pueden editar."
+            : ia === "sin-clave"
+              ? "La redacción con IA se activa cuando se carga la clave de Anthropic (ANTHROPIC_API_KEY). Mientras tanto se cargó el texto sugerido armado con los datos."
+              : "No se pudo redactar con IA en este momento. Los textos quedaron como estaban."}
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <label className="block">
           <span className="text-xs font-medium">Bajada principal</span>

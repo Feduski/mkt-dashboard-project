@@ -189,3 +189,32 @@ export function getFxManual() {
 export function setFxManual(v: number | null) {
   state().fxManual = v;
 }
+
+// --- Importaciones pendientes de confirmar (vista previa) --------------------
+
+export interface PendingImport<T> {
+  id: string;
+  by: string;
+  source: string;
+  createdAt: string;
+  rows: T[];
+  missing: string[];
+}
+
+const pending = globalThis as unknown as { __pendingImports?: Map<string, PendingImport<unknown>> };
+
+export function savePendingImport<T>(p: Omit<PendingImport<T>, "id" | "createdAt">) {
+  pending.__pendingImports ??= new Map();
+  const id = nextId("imp");
+  pending.__pendingImports.set(id, { ...p, id, createdAt: nowIso() });
+  return id;
+}
+
+export function getPendingImport<T>(id: string, by: string): PendingImport<T> | null {
+  const p = pending.__pendingImports?.get(id);
+  return p && p.by === by ? (p as PendingImport<T>) : null;
+}
+
+export function dropPendingImport(id: string) {
+  pending.__pendingImports?.delete(id);
+}
