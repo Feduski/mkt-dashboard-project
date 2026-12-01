@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { History, Pencil, Sparkles } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { agencyName, getReportView, userName, type ReportView } from "@/lib/data/queries";
+import { allAgencies } from "@/lib/data/work-store";
 import { KPI_KEYS, REPORT_SECTIONS, type KpiKey } from "@/lib/data/report-store";
 import { parseFilters, withFilters } from "@/lib/filters";
 import { dateTime, money, num, pct, shortDate } from "@/lib/format";
@@ -143,6 +144,7 @@ function ReportBody({ v }: { v: ReportView }) {
   const kpis = kpiValues(v);
   const label = v.client.resultLabel;
   const brandName = agencyName(v.client.agencyId);
+  const brandColor = allAgencies().find((a) => a.id === v.client.agencyId)?.color;
 
   return (
     <article className="space-y-5">
@@ -155,7 +157,7 @@ function ReportBody({ v }: { v: ReportView }) {
             <h1 className="mt-1 text-2xl font-semibold text-white">{v.client.name}</h1>
           </div>
           <div className="flex items-center gap-2 text-sm text-white">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold">{brandName[0]}</span>
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold" style={{ background: brandColor }}>{brandName[0]}</span>
             {brandName}
           </div>
         </div>

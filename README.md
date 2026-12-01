@@ -26,6 +26,8 @@ Abrir http://localhost:3000 y elegir un usuario de ejemplo en el login.
   y se reinicia con el servidor. Con Supabase pasa a tablas.
 - Módulos de gestión: Presupuestos, Simulador, Reuniones y tareas, Campañas
   (consultas en `src/lib/data/modules.ts`, proyección en `src/lib/sim.ts`).
+- Ficha de cliente en `/clientes/[id]` y Configuración (usuarios, accesos,
+  marca de cada agencia y tipo de cambio fijo o automático).
 
 ## Stack
 

@@ -2,6 +2,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { requireUser } from "@/lib/auth";
 import { agencyName, getBrands, getVisibleClients } from "@/lib/data/queries";
 import { navMain, navSoon } from "@/lib/nav";
+import { allAgencies } from "@/lib/data/work-store";
 
 const roleLabel = { admin: "Administrador", equipo: "Equipo", cliente: "Cliente" } as const;
 
@@ -15,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       main={navMain.filter((n) => n.roles.includes(user.role))}
       soon={navSoon.filter((n) => n.roles.includes(user.role))}
       // White label: la agencia asociada ve su propia marca, no la de Metanoia
-      brand={user.agencyId ? { name: agencyName(user.agencyId), subtitle: "Reportes de campañas" } : { name: "Metanoia", subtitle: "Panel de agencia" }}
+      brand={brandFor(user.agencyId)}
       user={{ name: user.name, title: user.title, roleLabel: user.agencyId ? "Agencia asociada" : roleLabel[user.role] }}
       filters={{
         clients: clients.map((c) => ({ id: c.id, name: c.name, agency: agencyName(c.agencyId) })),
@@ -27,4 +28,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {children}
     </AppShell>
   );
+}
+
+function brandFor(agencyId?: string) {
+  const agencies = allAgencies();
+  const a = agencies.find((x) => x.id === agencyId) ?? agencies.find((x) => x.kind === "propia")!;
+  return { name: a.name, subtitle: a.subtitle, color: a.color };
 }

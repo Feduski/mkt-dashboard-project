@@ -1,7 +1,6 @@
 import "server-only";
 import {
   accounts,
-  agencies,
   brands,
   campaigns,
   clients,
@@ -9,9 +8,8 @@ import {
   DEMO_TODAY,
   metrics,
   PREVIOUS_MONTH,
-  users,
 } from "./seed";
-import { allBudgets, allMeetings, allTasks } from "./work-store";
+import { allAgencies, allBudgets, allMeetings, allTasks, allUsers } from "./work-store";
 import type { Filters } from "../filters";
 import type { Budget, Client, Currency, Report, User } from "../types";
 import { getFxRate, type FxRate } from "../fx";
@@ -42,11 +40,11 @@ export function getBrands(user: User, clientId?: string) {
 }
 
 export function agencyName(id: string) {
-  return agencies.find((a) => a.id === id)?.name ?? "";
+  return allAgencies().find((a) => a.id === id)?.name ?? "";
 }
 
 export function userName(id: string) {
-  return users.find((u) => u.id === id)?.name ?? "";
+  return allUsers().find((u) => u.id === id)?.name ?? "";
 }
 
 /** Clientes que entran en el filtro actual, ya recortados por permisos. */

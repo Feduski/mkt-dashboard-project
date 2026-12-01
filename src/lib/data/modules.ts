@@ -1,5 +1,5 @@
 import "server-only";
-import { accounts, brands, campaigns, clients, CURRENT_MONTH, metrics, NEXT_MONTH, PREVIOUS_MONTH, users } from "./seed";
+import { accounts, brands, campaigns, clients, CURRENT_MONTH, metrics, NEXT_MONTH, PREVIOUS_MONTH } from "./seed";
 import {
   brandPaces,
   daysInCurrentMonth,
@@ -11,7 +11,7 @@ import {
   visibleClientIds,
   type BrandPace,
 } from "./queries";
-import { allBudgets, allDrafts, allMeetings, allScenarios, allTasks, budgetLog } from "./work-store";
+import { allBudgets, allDrafts, allMeetings, allScenarios, allTasks, allUsers, budgetLog } from "./work-store";
 import { getFxRate, type FxRate } from "../fx";
 import type { Filters } from "../filters";
 import type { Budget, CampaignDraft, Currency, Meeting, Scenario, Task, User } from "../types";
@@ -24,7 +24,7 @@ const brandName = (id: string) => brands.find((b) => b.id === id)?.name ?? "";
 const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? "";
 
 export function staffUsers() {
-  return users.filter((u) => u.role !== "cliente");
+  return allUsers().filter((u) => u.role !== "cliente");
 }
 
 function brandCurrency(brandId: string): Currency {
@@ -214,7 +214,7 @@ export function getScenarios(user: User, simBrands: SimBrand[]): ScenarioRow[] {
       scenario: s,
       brand: byBrand.get(s.brandId)!,
       sim: simulate(byBrand.get(s.brandId)!.baseline, s.amount, s.days),
-      author: users.find((u) => u.id === s.createdBy)?.name ?? "",
+      author: allUsers().find((u) => u.id === s.createdBy)?.name ?? "",
     }));
 }
 
@@ -243,7 +243,7 @@ export function getTaskBoard(user: User, f: Filters) {
     .map((t) => ({
       ...t,
       clientName: clientName(t.clientId),
-      assigneeName: users.find((u) => u.id === t.assigneeId)?.name ?? "Sin asignar",
+      assigneeName: allUsers().find((u) => u.id === t.assigneeId)?.name ?? "Sin asignar",
       meetingTitle: meetings.find((m) => m.id === t.meetingId)?.title,
       overdue: t.status !== "hecho" && t.due < TODAY,
     }))
@@ -300,7 +300,7 @@ export function getCampaignsView(user: User, f: Filters) {
         accountName: acc.name,
         platform: acc.platform,
         currency: acc.currency,
-        authorName: users.find((u) => u.id === d.updatedBy)?.name ?? "",
+        authorName: allUsers().find((u) => u.id === d.updatedBy)?.name ?? "",
       };
     });
   const options = {

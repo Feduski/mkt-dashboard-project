@@ -1,5 +1,6 @@
 import "server-only";
 import { FALLBACK_USD_ARS } from "./data/seed";
+import { getFxManual } from "./data/work-store";
 
 export interface FxRate {
   /** Pesos argentinos por 1 dólar */
@@ -12,6 +13,8 @@ export interface FxRate {
 // Cotización del dólar oficial (venta) desde una API pública y gratuita.
 // Se cachea una hora. Si la API no responde, se usa un valor de respaldo.
 export async function getFxRate(): Promise<FxRate> {
+  const manual = getFxManual();
+  if (manual) return { usdArs: manual, source: "Cargado a mano en Configuración", updatedAt: null, live: false };
   try {
     const res = await fetch("https://dolarapi.com/v1/dolares/oficial", {
       next: { revalidate: 3600 },

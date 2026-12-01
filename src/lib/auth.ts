@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { users } from "./data/seed";
+import { allUsers } from "./data/work-store";
 import type { User } from "./types";
 
 // Login de demo: se elige un usuario de ejemplo y se guarda en una cookie.
@@ -13,7 +13,7 @@ export const SESSION_COOKIE = "demo_user";
 export async function getCurrentUser(): Promise<User | null> {
   const store = await cookies();
   const id = store.get(SESSION_COOKIE)?.value;
-  return users.find((u) => u.id === id) ?? null;
+  return allUsers().find((u) => u.id === id) ?? null;
 }
 
 export async function requireUser(): Promise<User> {
