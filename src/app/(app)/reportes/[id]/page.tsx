@@ -66,6 +66,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
 
       <div className={cn("grid gap-6", v.canEdit && "xl:grid-cols-[1fr_260px]")}>
         <div className="min-w-0">
+          {v.canEdit && !isBenchmark && <ConsistencyWarnings v={v} />}
           {editing && <Editor v={v} qs={qs} />}
           {isBenchmark ? <BenchmarkView client={v.client.name} /> : <ReportBody v={v} />}
         </div>
@@ -195,6 +196,12 @@ function ReportBody({ v }: { v: ReportView }) {
           <h2 className="mb-2 text-sm font-semibold">
             {v.channels.length > 1 ? `${num(v.totals.results)} ${label.toLowerCase()} entre Meta y Google` : "Por canal"}
           </h2>
+          {v.edits.overrides.results && (
+            <p className="-mt-1 mb-2 text-xs text-muted-foreground">
+              El total del resumen ({v.edits.overrides.results.value}) está ajustado a mano
+              {v.edits.overrides.results.note ? `: ${v.edits.overrides.results.note}` : ""}. Acá se muestra lo que informan las plataformas.
+            </p>
+          )}
           <div className="grid gap-3 md:grid-cols-2">
             {v.channels.map((c) => {
               const n = c.native;
@@ -363,5 +370,66 @@ function Editor({ v, qs }: { v: ReportView; qs: string }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// Chequeos de coherencia entre los textos, los números ajustados y los datos.
+// Solo los ve el equipo: sirven para no publicar un reporte que se contradiga.
+function parseNumber(raw: string) {
+  const clean = raw.replace(/[^0-9,.-]/g, "").replace(/\./g, "").replace(",", ".");
+  const n = Number(clean);
+  return clean && Number.isFinite(n) ? n : null;
+}
+
+function consistencyIssues(v: ReportView): string[] {
+  const issues: string[] = [];
+  const label = v.client.resultLabel.toLowerCase();
+  const the = /(as|ones)$/.test(label) ? "las" : "los";
+  const text = `${v.edits.intro}\n${v.edits.conclusions}`.toLowerCase();
+  const t = v.totals;
+  const p = v.prevTotals;
+  const up = /(subi|crec|aument|mejor|récord|record)/;
+  const down = /(baj|cay|disminu|empeor)/;
+  const subject = new RegExp(`(${label}|resultados|ventas)[^.\\n]{0,25}?(subieron|crecieron|aumentaron|bajaron|cayeron|disminuyeron)`, "g");
+
+  if (p.results > 0) {
+    const d = t.results / p.results - 1;
+    const real = Math.abs(d) < 0.005 ? null : d > 0 ? "up" : "down";
+    const said = new Set<string>();
+    for (const m of text.matchAll(subject)) said.add(up.test(m[2]) ? "up" : down.test(m[2]) ? "down" : "");
+    if (said.has("up") && said.has("down")) {
+      issues.push(`Los textos se contradicen: en un lugar dicen que ${the} ${label} subieron y en otro que bajaron.`);
+    }
+    if (real && said.size > 0 && !said.has(real)) {
+      issues.push(`Los textos dicen que ${the} ${label} ${real === "up" ? "bajaron" : "subieron"}, pero los datos muestran que ${real === "up" ? "subieron" : "bajaron"} ${Math.abs(Math.round(d * 100))}%.`);
+    } else if (real && said.size === 2) {
+      issues.push(`Según los datos, ${the} ${label} ${real === "up" ? "subieron" : "bajaron"} ${Math.abs(Math.round(d * 100))}%.`);
+    }
+  }
+
+  const ov = v.edits.overrides.results;
+  if (ov) {
+    const n = parseNumber(ov.value);
+    if (n !== null && Math.abs(n - t.results) >= 1) {
+      issues.push(
+        `El total de ${label} está ajustado a ${ov.value}, pero Meta y Google suman ${num(t.results)}. ${ov.note ? "El motivo se muestra en el reporte." : "Agregá el motivo para que el cliente entienda la diferencia."}`,
+      );
+    }
+  }
+  return issues;
+}
+
+function ConsistencyWarnings({ v }: { v: ReportView }) {
+  const issues = consistencyIssues(v);
+  if (issues.length === 0) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-warning/60 bg-warning/10 p-4 text-sm print:hidden">
+      <div className="font-medium">Revisá antes de publicar</div>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+        {issues.map((i) => (
+          <li key={i}>{i}</li>
+        ))}
+      </ul>
+    </div>
   );
 }

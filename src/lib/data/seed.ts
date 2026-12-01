@@ -9,6 +9,7 @@ import type {
   Brand,
   Budget,
   Campaign,
+  CampaignDraft,
   CampaignMode,
   CampaignType,
   Client,
@@ -16,6 +17,7 @@ import type {
   Meeting,
   Platform,
   Report,
+  Scenario,
   Task,
   User,
 } from "../types";
@@ -24,6 +26,7 @@ import type {
 export const DEMO_TODAY = "2026-11-30";
 export const CURRENT_MONTH = "2026-11";
 export const PREVIOUS_MONTH = "2026-10";
+export const NEXT_MONTH = "2026-12";
 /** Tipo de cambio de respaldo si no responde la API de cotización. */
 export const FALLBACK_USD_ARS = 1450;
 
@@ -165,7 +168,9 @@ function generateMetrics(): DailyMetric[] {
         spend: round2(spend),
         impressions: Math.round(impressions),
         clicks: Math.round(clicks),
-        results: Math.round(results * 10) / 10,
+        // Ventas, leads y mensajes son enteros: se redondea al azar para no
+        // perder volumen en campañas chicas y para que las sumas siempre cierren.
+        results: Math.floor(results) + (r() < results - Math.floor(results) ? 1 : 0),
         revenue: round2(revenue),
       });
     };
@@ -222,9 +227,13 @@ function buildBudgets(month: string, elapsedShare: number): Budget[] {
   });
 }
 
+const currentBudgets = buildBudgets(CURRENT_MONTH, 29 / 30);
+
 export const budgets: Budget[] = [
-  ...buildBudgets(CURRENT_MONTH, 29 / 30),
+  ...currentBudgets,
   ...buildBudgets(PREVIOUS_MONTH, 0.97),
+  // Diciembre arranca igual que noviembre; se ajusta desde Presupuestos
+  ...currentBudgets.map((b) => ({ ...b, id: `bud-${b.brandId}-${NEXT_MONTH}`, month: NEXT_MONTH })),
 ];
 
 export const users: User[] = [
@@ -252,10 +261,45 @@ export const reports: Report[] = [
 ];
 
 export const meetings: Meeting[] = [
-  { id: "m1", clientId: "supl", date: "2026-11-25", title: "Revisión Black Friday" },
-  { id: "m2", clientId: "retail", date: "2026-11-26", title: "Planificación diciembre" },
-  { id: "m3", clientId: "barb", date: "2026-11-24", title: "Reunión mensual" },
-  { id: "m4", clientId: "cafe", date: "2026-11-20", title: "Kickoff verano" },
+  {
+    id: "m1",
+    clientId: "supl",
+    date: "2026-11-25",
+    title: "Revisión Black Friday",
+    durationMin: 42,
+    attendees: ["Reyner", "Martina Gómez", "Lucas Pérez", "Grupo Suplementos"],
+    summary:
+      "Black Friday cerró por encima de lo esperado en Ultra y Tienda Web. Vita viene gastando de más y hay que bajarle el ritmo. Para Cyber se duplica la campaña de catálogo y se suman creativos de combos. Protein Lab sigue sin píxel verificado.",
+  },
+  {
+    id: "m2",
+    clientId: "retail",
+    date: "2026-11-26",
+    title: "Planificación diciembre",
+    durationMin: 55,
+    attendees: ["Reyner", "Martina Gómez", "ElectroHogar"],
+    summary:
+      "El cliente quiere sostener la presencia de marca en diciembre pero con menos inversión en branding. Se arma plan de pauta de Navidad con foco en catálogo y Pmax. Se propone sorteo de verano para enero y renovar el contrato con el nuevo alcance.",
+  },
+  {
+    id: "m3",
+    clientId: "barb",
+    date: "2026-11-24",
+    title: "Reunión mensual",
+    durationMin: 30,
+    attendees: ["Reyner", "Lucas Pérez", "Barbería del Puerto"],
+    summary:
+      "Las conversaciones por WhatsApp vienen estables. El dueño quiere probar el servicio nuevo de color en Reels y llegar a un público de más de 45 años.",
+  },
+  {
+    id: "m4",
+    clientId: "cafe",
+    date: "2026-11-20",
+    title: "Kickoff verano",
+    durationMin: 38,
+    attendees: ["Lucas Pérez", "Agencia Norte", "Café Molino"],
+    summary: "Arranca la carta de verano en diciembre. Hacen falta fotos de producto nuevas y una promo de delivery para los días de calor.",
+  },
 ];
 
 export const tasks: Task[] = [
@@ -268,4 +312,73 @@ export const tasks: Task[] = [
   { id: "t7", clientId: "barb", meetingId: "m3", title: "Probar anuncio de nuevo servicio en Reels", area: "Creativo", assigneeId: "u-lucas", due: "2026-11-27", status: "hecho" },
   { id: "t8", clientId: "barb", meetingId: "m3", title: "Ajustar públicos 45+", area: "Trafficker", assigneeId: "u-martina", due: "2026-11-29", status: "pendiente" },
   { id: "t9", clientId: "cafe", meetingId: "m4", title: "Fotos de producto de verano", area: "Creativo", assigneeId: "u-lucas", due: "2026-12-04", status: "pendiente" },
+];
+
+
+export const scenarios: Scenario[] = [
+  { id: "s1", clientId: "supl", brandId: "ultra", name: "Ultra diciembre +30%", amount: 2400000, currency: "ARS", days: 31, createdBy: "u-martina", updatedAt: "2026-11-27T16:10:00" },
+  { id: "s2", clientId: "supl", brandId: "ultra", name: "Ultra diciembre igual a noviembre", amount: 1850000, currency: "ARS", days: 31, createdBy: "u-martina", updatedAt: "2026-11-27T16:02:00" },
+  { id: "s3", clientId: "barb", brandId: "barb", name: "Barbería con Google todo el mes", amount: 620, currency: "USD", days: 31, createdBy: "u-reyner", updatedAt: "2026-11-26T11:30:00" },
+];
+
+export const campaignDrafts: CampaignDraft[] = [
+  {
+    id: "d1",
+    clientId: "supl",
+    brandId: "ultra",
+    accountId: "act-ultra",
+    type: "PF",
+    mode: "TC",
+    format: "DPA",
+    label: "Cyber",
+    objective: "Ventas por catálogo",
+    dailyBudget: 60000,
+    start: "2026-12-01",
+    end: "2026-12-04",
+    audience: "Advantage+ con exclusión de compradores de los últimos 30 días",
+    creatives: "Catálogo completo + 3 placas de combos de creatina",
+    notes: "Sale de la reunión de Black Friday: duplicar la campaña de catálogo.",
+    status: "lista",
+    updatedAt: "2026-11-29T18:20:00",
+    updatedBy: "u-martina",
+  },
+  {
+    id: "d2",
+    clientId: "retail",
+    brandId: "eh",
+    accountId: "act-eh-br",
+    type: "BR",
+    mode: "TC",
+    format: "AS",
+    label: "Navidad",
+    objective: "Alcance",
+    dailyBudget: 180000,
+    start: "2026-12-10",
+    end: "2026-12-24",
+    audience: "Córdoba y alrededores, 25-60, radio de 15 km a sucursales",
+    creatives: "Video 15s de Navidad + carrusel de ofertas",
+    notes: "",
+    status: "borrador",
+    updatedAt: "2026-11-30T09:00:00",
+    updatedBy: "u-martina",
+  },
+  {
+    id: "d3",
+    clientId: "barb",
+    brandId: "barb",
+    accountId: "act-barb",
+    type: "PF",
+    mode: "AON",
+    format: "WA",
+    label: "Color",
+    objective: "Conversaciones de WhatsApp",
+    dailyBudget: 4,
+    start: "2026-11-28",
+    audience: "Montevideo, 45+, intereses en cuidado personal",
+    creatives: "Reel del servicio de color",
+    notes: "Creada en Meta en pausa, esperando OK del cliente.",
+    status: "creada",
+    updatedAt: "2026-11-28T12:40:00",
+    updatedBy: "u-lucas",
+  },
 ];

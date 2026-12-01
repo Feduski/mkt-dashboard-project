@@ -21,6 +21,11 @@ Abrir http://localhost:3000 y elegir un usuario de ejemplo en el login.
   Es la capa que después lee de Supabase.
 - El login es de demo (cookie). Se reemplaza por Supabase Auth.
 - Tipo de cambio desde DolarAPI (oficial venta), con valor de respaldo.
+- Lo editable (reportes, presupuestos, escenarios, tareas, borradores de
+  campaña) vive en memoria del servidor (`report-store.ts` y `work-store.ts`)
+  y se reinicia con el servidor. Con Supabase pasa a tablas.
+- Módulos de gestión: Presupuestos, Simulador, Reuniones y tareas, Campañas
+  (consultas en `src/lib/data/modules.ts`, proyección en `src/lib/sim.ts`).
 
 ## Stack
 

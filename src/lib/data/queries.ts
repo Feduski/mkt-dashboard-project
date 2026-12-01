@@ -3,17 +3,15 @@ import {
   accounts,
   agencies,
   brands,
-  budgets,
   campaigns,
   clients,
   CURRENT_MONTH,
   DEMO_TODAY,
-  meetings,
   metrics,
   PREVIOUS_MONTH,
-  tasks,
   users,
 } from "./seed";
+import { allBudgets, allMeetings, allTasks } from "./work-store";
 import type { Filters } from "../filters";
 import type { Budget, Client, Currency, Report, User } from "../types";
 import { getFxRate, type FxRate } from "../fx";
@@ -52,7 +50,7 @@ export function userName(id: string) {
 }
 
 /** Clientes que entran en el filtro actual, ya recortados por permisos. */
-function scopedClientIds(user: User, f: Filters) {
+export function scopedClientIds(user: User, f: Filters) {
   const ids = visibleClientIds(user);
   return f.cliente ? ids.filter((id) => id === f.cliente) : ids;
 }
@@ -70,14 +68,14 @@ export interface Totals {
   revenue: number;
 }
 
-const emptyTotals = (): Totals => ({ spend: 0, impressions: 0, clicks: 0, results: 0, revenue: 0 });
+export const emptyTotals = (): Totals => ({ spend: 0, impressions: 0, clicks: 0, results: 0, revenue: 0 });
 
 interface MetricQuery {
   from: string;
   to: string;
 }
 
-function rowsFor(user: User, f: Filters, q: MetricQuery) {
+export function rowsFor(user: User, f: Filters, q: MetricQuery) {
   const clientIds = new Set(scopedClientIds(user, f));
   const camps = new Map(
     campaigns
@@ -99,7 +97,7 @@ function rowsFor(user: User, f: Filters, q: MetricQuery) {
     });
 }
 
-function monthRange(month: string, uptoDay?: number): MetricQuery {
+export function monthRange(month: string, uptoDay?: number): MetricQuery {
   const [y, mo] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const day = Math.min(uptoDay ?? last, last);
@@ -187,10 +185,10 @@ function sumTotals(rows: ReturnType<typeof rowsFor>, to: Currency, fx: FxRate, f
   return t;
 }
 
-function brandPaces(user: User, f: Filters, fx: FxRate, rows: ReturnType<typeof rowsFor>): BrandPace[] {
+export function brandPaces(user: User, f: Filters, fx: FxRate, rows: ReturnType<typeof rowsFor>): BrandPace[] {
   const clientIds = new Set(scopedClientIds(user, f));
   const share = elapsedDays / daysInCurrentMonth;
-  return budgets
+  return allBudgets()
     .filter((b: Budget) => b.month === CURRENT_MONTH && clientIds.has(b.clientId) && (!f.marca || b.brandId === f.marca))
     .map((b) => {
       let spent = 0;
@@ -253,7 +251,7 @@ export async function getOverview(user: User, f: Filters): Promise<Overview> {
       alertCount: cp.filter((p) => p.status !== "ok").length,
       pendingReports: creps.filter((r) => r.status !== "publicado").length,
       lastPublished,
-      openTasks: tasks.filter((t) => t.clientId === client.id && t.status !== "hecho").length,
+      openTasks: allTasks().filter((t) => t.clientId === client.id && t.status !== "hecho").length,
     };
   });
 
@@ -296,7 +294,7 @@ export async function getOverview(user: User, f: Filters): Promise<Overview> {
     reportsToReview: allReports()
       .filter((r) => clientIds.has(r.clientId) && r.status !== "publicado")
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    openTasks: tasks.filter((t) => clientIds.has(t.clientId) && t.status !== "hecho").length,
+    openTasks: allTasks().filter((t) => clientIds.has(t.clientId) && t.status !== "hecho").length,
     campaignRows: [...campMap.values()].sort((a, b) => b.totals.spend - a.totals.spend),
     elapsedDays,
     daysInMonth: daysInCurrentMonth,
@@ -313,7 +311,7 @@ export function getReports(user: User, f: Pick<Filters, "cliente" | "marca">) {
 
 export function getMeetings(user: User) {
   const ids = new Set(visibleClientIds(user));
-  return meetings.filter((m) => ids.has(m.clientId));
+  return allMeetings().filter((m) => ids.has(m.clientId));
 }
 
 // ---------------------------------------------------------------------------

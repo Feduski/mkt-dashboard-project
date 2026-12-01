@@ -98,6 +98,10 @@ export interface Meeting {
   clientId: string;
   date: string;
   title: string;
+  /** Resumen de la grabación (en la versión real llega de Fathom) */
+  summary?: string;
+  attendees?: string[];
+  durationMin?: number;
 }
 
 export type TaskStatus = "pendiente" | "en_curso" | "hecho";
@@ -124,4 +128,52 @@ export interface User {
   clientIds: string[];
   /** Para logins de agencia asociada: ve todos los clientes de esa agencia */
   agencyId?: string;
+}
+
+export interface BudgetChange {
+  id: string;
+  budgetId: string;
+  at: string;
+  by: string;
+  from: number;
+  to: number;
+  currency: Currency;
+  note: string;
+}
+
+export interface Scenario {
+  id: string;
+  clientId: string;
+  brandId: string;
+  name: string;
+  /** Inversión del período simulado, en la moneda del escenario */
+  amount: number;
+  currency: Currency;
+  days: number;
+  createdBy: string;
+  updatedAt: string;
+}
+
+export type DraftStatus = "borrador" | "lista" | "creada";
+
+export interface CampaignDraft {
+  id: string;
+  clientId: string;
+  brandId: string;
+  accountId: string;
+  type: CampaignType;
+  mode: CampaignMode;
+  /** Sigla de formato según la nomenclatura: DPA, PRO, RMKT, WA, LD... */
+  format: string;
+  label: string;
+  objective: string;
+  dailyBudget: number;
+  start: string;
+  end?: string;
+  audience: string;
+  creatives: string;
+  notes: string;
+  status: DraftStatus;
+  updatedAt: string;
+  updatedBy: string;
 }
