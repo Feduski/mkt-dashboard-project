@@ -312,6 +312,11 @@ export const tasks: Task[] = [
   { id: "t7", clientId: "barb", meetingId: "m3", title: "Probar anuncio de nuevo servicio en Reels", area: "Creativo", assigneeId: "u-lucas", due: "2026-11-27", status: "hecho" },
   { id: "t8", clientId: "barb", meetingId: "m3", title: "Ajustar públicos 45+", area: "Trafficker", assigneeId: "u-martina", due: "2026-11-29", status: "pendiente" },
   { id: "t9", clientId: "cafe", meetingId: "m4", title: "Fotos de producto de verano", area: "Creativo", assigneeId: "u-lucas", due: "2026-12-04", status: "pendiente" },
+  // Tareas recurrentes: al marcarlas hechas se crea la próxima sola
+  { id: "t10", clientId: "supl", title: "Armar y enviar reporte semanal", area: "Trafficker", assigneeId: "u-martina", due: "2026-11-30", status: "en_curso", recurrence: "semanal" },
+  { id: "t11", clientId: "retail", title: "Revisar consumo y ajustar presupuestos del mes", area: "Trafficker", assigneeId: "u-martina", due: "2026-12-01", status: "pendiente", recurrence: "mensual" },
+  { id: "t12", clientId: "barb", title: "Refresh de creativos de WhatsApp", area: "Creativo", assigneeId: "u-lucas", due: "2026-12-04", status: "pendiente", recurrence: "quincenal" },
+  { id: "t13", clientId: "pila", title: "Armar y enviar reporte semanal", area: "Trafficker", assigneeId: "u-reyner", due: "2026-11-30", status: "pendiente", recurrence: "semanal" },
 ];
 
 

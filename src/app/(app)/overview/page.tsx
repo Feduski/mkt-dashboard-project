@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { AlertTriangle, ChevronRight, FileText } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, FileText, ListChecks, Wallet } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { getOverview, userName } from "@/lib/data/queries";
+import { getTaskBoard } from "@/lib/data/modules";
 import { parseFilters, withFilters } from "@/lib/filters";
-import { money, num, pct, dateTime } from "@/lib/format";
+import { money, num, pct, dateTime, shortDate } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -33,6 +34,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const roas = o.totals.revenue > 0 && o.totals.spend > 0 ? o.totals.revenue / o.totals.spend : 0;
   const alerts = o.paces.filter((p) => p.status !== "ok").sort((a, b) => Math.abs(b.deviation) - Math.abs(a.deviation));
   const resultLabel = single ? single.client.resultLabel : "Resultados";
+  const overdueTasks = getTaskBoard(user, f).tasks.filter((t) => t.overdue);
+  const attentionCount = o.reportsToReview.length + alerts.length + overdueTasks.length;
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -81,60 +84,92 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           href={`/reportes${qs}`}
         />
         <KpiCard label="Reportes por revisar" value={String(o.reportsToReview.length)} sub="borradores y revisados sin publicar" href={`/reportes${withFilters(f)}`} />
-        <KpiCard label="Tareas abiertas" value={String(o.openTasks)} sub="de reuniones de Fathom" href={`/tareas${qs}`} />
+        <KpiCard label="Tareas abiertas" value={String(o.openTasks)} sub="de reuniones y recurrentes" href={`/tareas${qs}`} />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <div>
-              <CardTitle>Inversión diaria</CardTitle>
-              <CardDescription>Meta y Google, convertido a {cur}</CardDescription>
-            </div>
-            <div className="flex gap-4">
-              <PlatformBadge platform="meta" />
-              <PlatformBadge platform="google" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <SpendChart data={o.daily} currency={cur} />
+      <Card className="mt-4">
+        <CardHeader>
+          <div>
+            <CardTitle>Requiere atención</CardTitle>
+            <CardDescription>Lo que hay que resolver hoy. Tocá cada ítem para ir directo.</CardDescription>
+          </div>
+          {attentionCount > 0 && <Badge variant="danger">{attentionCount}</Badge>}
+        </CardHeader>
+        {attentionCount === 0 ? (
+          <CardContent className="flex flex-col items-center py-8 text-center">
+            <CheckCircle2 className="size-8 text-success" />
+            <div className="mt-2 text-sm font-medium">Todo al día</div>
+            <p className="text-xs text-muted-foreground">Sin reportes por aprobar, desvíos de ritmo ni tareas vencidas.</p>
           </CardContent>
-        </Card>
+        ) : (
+          <CardContent className="grid gap-4 px-3 lg:grid-cols-3">
+            <AttentionGroup icon={<FileText className="size-4" />} title="Reportes sin aprobar" count={o.reportsToReview.length} empty="Todos los reportes están publicados." href={`/reportes${qs}`}>
+              {o.reportsToReview.map((r) => {
+                const client = o.clientRows.find((c) => c.client.id === r.clientId)?.client;
+                return (
+                  <Link key={r.id} href={`/reportes/${r.id}${qs}`} className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{r.title}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {client?.name} · {userName(r.updatedBy).split(" ")[0]}, {dateTime(r.updatedAt)}
+                      </div>
+                    </div>
+                    <ReportStatusBadge status={r.status} />
+                  </Link>
+                );
+              })}
+            </AttentionGroup>
+            <AttentionGroup icon={<Wallet className="size-4" />} title="Ritmo de gasto fuera de rango" count={alerts.length} empty="Todas las marcas van en ritmo." href={`/presupuestos${qs}`}>
+              {alerts.map((a) => (
+                <Link key={a.brandId} href={`/presupuestos${withFilters(f, { cliente: a.clientId, marca: a.brandId })}`} className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted">
+                  <AlertTriangle className={a.status === "rojo" ? "mt-0.5 size-4 shrink-0 text-destructive" : "mt-0.5 size-4 shrink-0 text-warning"} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <span className="text-sm font-medium">
+                        {a.brandName}
+                        {!f.cliente && a.brandName !== a.clientName && <span className="font-normal text-muted-foreground"> · {a.clientName}</span>}
+                      </span>
+                      <PaceBadge status={a.status} deviation={a.deviation} />
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {money(a.spent, cur, { compact: true })} de {money(a.budget, cur, { compact: true })} · cierre proyectado {money(a.projectedClose, cur, { compact: true })}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </AttentionGroup>
+            <AttentionGroup icon={<ListChecks className="size-4" />} title="Tareas vencidas" count={overdueTasks.length} empty="No hay tareas vencidas." href={`/tareas${qs}${qs ? "&" : "?"}vista=lista`}>
+              {overdueTasks.map((t) => (
+                <Link key={t.id} href={`/tareas${qs}${qs ? "&" : "?"}vista=lista&editar=${t.id}`} className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{t.title}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {t.clientName} · {t.assigneeName} · venció el {shortDate(t.due)}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </AttentionGroup>
+          </CardContent>
+        )}
+      </Card>
 
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Alertas de ritmo</CardTitle>
-              <CardDescription>Marcas que se desvían del gasto esperado a hoy</CardDescription>
-            </div>
-            {alerts.length > 0 && <Badge variant="danger">{alerts.length}</Badge>}
-          </CardHeader>
-          <CardContent className="space-y-1 px-2">
-            {alerts.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Todo en ritmo.</p>}
-            {alerts.map((a) => (
-              <Link
-                key={a.brandId}
-                href={`/presupuestos${withFilters(f, { cliente: a.clientId, marca: a.brandId })}`}
-                className="flex gap-3 rounded-lg px-3 py-2.5 hover:bg-muted"
-              >
-                <AlertTriangle className={a.status === "rojo" ? "mt-0.5 size-4 shrink-0 self-start text-destructive" : "mt-0.5 size-4 shrink-0 self-start text-warning"} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <span className="text-sm font-medium">
-                      {a.brandName}
-                      {!f.cliente && a.brandName !== a.clientName && <span className="font-normal text-muted-foreground"> · {a.clientName}</span>}
-                    </span>
-                    <PaceBadge status={a.status} deviation={a.deviation} />
-                  </div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {money(a.spent, cur, { compact: true })} de {money(a.budget, cur, { compact: true })} · cierre proyectado {money(a.projectedClose, cur, { compact: true })}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="mt-4">
+        <CardHeader>
+          <div>
+            <CardTitle>Inversión diaria</CardTitle>
+            <CardDescription>Meta y Google, convertido a {cur}</CardDescription>
+          </div>
+          <div className="flex gap-4">
+            <PlatformBadge platform="meta" />
+            <PlatformBadge platform="google" />
+          </div>
+        </CardHeader>
+        <CardContent>
+          <SpendChart data={o.daily} currency={cur} />
+        </CardContent>
+      </Card>
 
       {single ? (
         <SingleClientDetail o={o} f={f} />
@@ -219,38 +254,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Card>
       )}
 
-      <Card className="mt-4">
-        <CardHeader>
-          <div>
-            <CardTitle>Reportes por revisar</CardTitle>
-            <CardDescription>Se revisan y corrigen acá; el cliente los ve recién cuando se publican</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="px-2">
-          {o.reportsToReview.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">No hay reportes pendientes.</p>}
-          <ul>
-            {o.reportsToReview.map((r) => {
-              const client = o.clientRows.find((c) => c.client.id === r.clientId)?.client;
-              return (
-                <li key={r.id}>
-                  <Link href={`/reportes/${r.id}${qs}`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted">
-                    <FileText className="size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">
-                        {client?.name} · {r.title}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        Editado por {userName(r.updatedBy)} · {dateTime(r.updatedAt)} · versión {r.version}
-                      </div>
-                    </div>
-                    <ReportStatusBadge status={r.status} />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -337,5 +340,19 @@ function SingleClientDetail({ o, f }: { o: Awaited<ReturnType<typeof getOverview
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function AttentionGroup({ icon, title, count, empty, href, children }: { icon: React.ReactNode; title: string; count: number; empty: string; href: string; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0 rounded-lg border p-2">
+      <div className="flex items-center justify-between gap-2 px-2 pb-1.5 pt-1">
+        <Link href={href} className="inline-flex items-center gap-2 text-sm font-semibold hover:text-primary">
+          {icon} {title}
+        </Link>
+        <Badge variant={count > 0 ? "danger" : "success"}>{count}</Badge>
+      </div>
+      {count === 0 ? <p className="px-2 py-3 text-xs text-muted-foreground">{empty}</p> : <div className="max-h-80 space-y-0.5 overflow-y-auto">{children}</div>}
+    </section>
   );
 }
