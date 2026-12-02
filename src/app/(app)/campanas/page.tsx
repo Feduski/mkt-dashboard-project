@@ -208,6 +208,7 @@ const importErrors: Record<string, string> = {
   link: "Ese link no parece de Google Sheets. Copiá el link de la hoja desde el navegador.",
   acceso: "No pude leer la hoja. Compartila como \"Cualquier persona con el link puede ver\" o pegá el contenido abajo.",
   vacio: "La planilla está vacía o no tiene filas debajo de los encabezados.",
+  columnas: "No encuentro las columnas Marca y Nombre en la primera fila. Usá los encabezados de la plantilla.",
   expirada: "La vista previa ya no está disponible. Volvé a cargar la planilla.",
 };
 

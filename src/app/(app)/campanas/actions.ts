@@ -86,6 +86,8 @@ export async function previewImport(back: string, formData: FormData) {
   }
   if (!text.trim()) redirect(`${back}${sep}importar=1&error=vacio`);
   const { rows, missing } = mapRows(parseTable(text), visibleClientIds(user));
+  // Sin Marca ni Nombre en los encabezados, todas las filas fallarían igual
+  if (missing.length > 0) redirect(`${back}${sep}importar=1&error=columnas`);
   if (rows.length === 0) redirect(`${back}${sep}importar=1&error=vacio`);
   const id = savePendingImport<ImportRow>({ by: user.id, source, rows, missing });
   redirect(`${back}${sep}importar=${id}`);
