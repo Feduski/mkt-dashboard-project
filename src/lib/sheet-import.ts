@@ -110,11 +110,14 @@ export function sheetCsvUrl(url: string): string | null {
 
 function parseDate(s: string): string | null {
   const v = s.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const m = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-  if (!m) return null;
-  const y = m[3].length === 2 ? `20${m[3]}` : m[3];
-  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const iso = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m = iso ? null : v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/);
+  if (!iso && !m) return null;
+  const [y, mo, d] = iso ? [+iso[1], +iso[2], +iso[3]] : [m![3].length === 2 ? 2000 + +m![3] : +m![3], +m![2], +m![1]];
+  // Descarta fechas que no existen, como 31/02
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
 function parseAmount(s: string): number | null {
@@ -168,6 +171,8 @@ export function mapRows(table: string[][], allowedClientIds: string[]): { rows: 
     const daily = raw.diario ? parseAmount(raw.diario) : null;
     if (raw.diario && daily === null) errors.push(`Diario "${raw.diario}" no es un número`);
     if (!raw.diario) warnings.push("Sin presupuesto diario");
+    // La cuenta factura en dólares: un diario alto suele ser un monto en pesos
+    if (account?.currency === "USD" && daily !== null && daily > 1000) warnings.push(`La cuenta factura en US$: ¿el diario de ${raw.diario} está en dólares?`);
     const start = raw.inicio ? parseDate(raw.inicio) : "2026-12-01";
     if (!start) errors.push(`Fecha de inicio "${raw.inicio}" no válida`);
     const end = raw.fin ? parseDate(raw.fin) : undefined;
