@@ -1,6 +1,8 @@
 import { Building2, ShieldCheck, UserRound, Users } from "lucide-react";
 import { loginAs } from "../actions";
-import { users } from "@/lib/data/seed";
+import { allUsers } from "@/lib/data/work-store";
+
+export const dynamic = "force-dynamic";
 import type { Role } from "@/lib/types";
 
 const roleInfo: Record<Role, { label: string; text: string }> = {
@@ -28,7 +30,7 @@ export default function LoginPage() {
                 <p className="text-xs text-muted-foreground">{roleInfo[role].text}</p>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {users
+                {allUsers()
                   .filter((u) => u.role === role)
                   .map((u) => {
                     const Icon = icons[u.id as keyof typeof icons] ?? UserRound;

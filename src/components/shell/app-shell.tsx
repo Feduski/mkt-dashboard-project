@@ -13,7 +13,7 @@ interface Props {
   soon: NavItem[];
   filters: FilterOptions;
   user: { name: string; title: string; roleLabel: string };
-  brand: { name: string; subtitle: string };
+  brand: { name: string; subtitle: string; color?: string };
   children: React.ReactNode;
 }
 

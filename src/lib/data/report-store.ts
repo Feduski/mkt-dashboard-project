@@ -83,13 +83,13 @@ function nowIso() {
   return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 19);
 }
 
-export function saveEdits(id: string, edits: ReportEdits, by: string) {
+export function saveEdits(id: string, edits: ReportEdits, by: string, note = "Edición de textos o secciones") {
   const e = store().get(id);
   if (!e) return;
   e.edits = edits;
   // Editar algo ya publicado lo vuelve a "revisado" hasta que se republique
   const status: ReportStatus = e.report.status === "publicado" ? "revisado" : e.report.status;
-  bump(e, by, status, "Edición de textos o secciones");
+  bump(e, by, status, note);
 }
 
 export function setStatus(id: string, status: ReportStatus, by: string) {

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { History, Pencil, Sparkles } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { agencyName, getReportView, userName, type ReportView } from "@/lib/data/queries";
+import { allAgencies } from "@/lib/data/work-store";
 import { KPI_KEYS, REPORT_SECTIONS, type KpiKey } from "@/lib/data/report-store";
 import { parseFilters, withFilters } from "@/lib/filters";
 import { dateTime, money, num, pct, shortDate } from "@/lib/format";
@@ -11,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Delta, PlatformBadge, ReportStatusBadge } from "@/components/dashboard/bits";
 import { PrintButton, ReportChart } from "@/components/reports/report-chart";
 import { BenchmarkView } from "@/components/reports/benchmark-view";
-import { changeStatus, saveReport } from "../actions";
+import { changeStatus, draftWithAI, saveReport } from "../actions";
+import { aiEnabled } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -66,7 +68,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
 
       <div className={cn("grid gap-6", v.canEdit && "xl:grid-cols-[1fr_260px]")}>
         <div className="min-w-0">
-          {editing && <Editor v={v} qs={qs} />}
+          {v.canEdit && !isBenchmark && <ConsistencyWarnings v={v} />}
+          {editing && <Editor v={v} qs={qs} ia={typeof sp.ia === "string" ? sp.ia : undefined} />}
           {isBenchmark ? <BenchmarkView client={v.client.name} /> : <ReportBody v={v} />}
         </div>
         {v.canEdit && (
@@ -142,6 +145,7 @@ function ReportBody({ v }: { v: ReportView }) {
   const kpis = kpiValues(v);
   const label = v.client.resultLabel;
   const brandName = agencyName(v.client.agencyId);
+  const brandColor = allAgencies().find((a) => a.id === v.client.agencyId)?.color;
 
   return (
     <article className="space-y-5">
@@ -154,7 +158,7 @@ function ReportBody({ v }: { v: ReportView }) {
             <h1 className="mt-1 text-2xl font-semibold text-white">{v.client.name}</h1>
           </div>
           <div className="flex items-center gap-2 text-sm text-white">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold">{brandName[0]}</span>
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold" style={{ background: brandColor }}>{brandName[0]}</span>
             {brandName}
           </div>
         </div>
@@ -195,6 +199,12 @@ function ReportBody({ v }: { v: ReportView }) {
           <h2 className="mb-2 text-sm font-semibold">
             {v.channels.length > 1 ? `${num(v.totals.results)} ${label.toLowerCase()} entre Meta y Google` : "Por canal"}
           </h2>
+          {v.edits.overrides.results && (
+            <p className="-mt-1 mb-2 text-xs text-muted-foreground">
+              El total del resumen ({v.edits.overrides.results.value}) está ajustado a mano
+              {v.edits.overrides.results.note ? `: ${v.edits.overrides.results.note}` : ""}. Acá se muestra lo que informan las plataformas.
+            </p>
+          )}
           <div className="grid gap-3 md:grid-cols-2">
             {v.channels.map((c) => {
               const n = c.native;
@@ -304,7 +314,8 @@ function ReportBody({ v }: { v: ReportView }) {
   );
 }
 
-function Editor({ v, qs }: { v: ReportView; qs: string }) {
+function Editor({ v, qs, ia }: { v: ReportView; qs: string; ia?: string }) {
+  const ai = aiEnabled();
   const kpis = kpiValues(v);
   const hidden = new Set(v.edits.hidden);
   const id = v.report.id;
@@ -314,10 +325,26 @@ function Editor({ v, qs }: { v: ReportView; qs: string }) {
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Pencil className="size-4" /> Editar reporte
         </h2>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Sparkles className="size-3.5" /> Los textos arrancan con una sugerencia armada a partir de los datos
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">{ai ? "La IA redacta a partir de los números del período" : "Los textos arrancan con una sugerencia armada a partir de los datos"}</span>
+          <button
+            formAction={draftWithAI.bind(null, id, qs)}
+            formNoValidate
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent/70"
+          >
+            <Sparkles className="size-3.5" /> {ai ? "Redactar con IA" : "Volver a la sugerencia"}
+          </button>
+        </div>
       </div>
+      {ia && (
+        <p className={cn("mb-4 rounded-md px-3 py-2 text-xs", ia === "error" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
+          {ia === "ok"
+            ? "Textos redactados con IA. Revisalos antes de publicar: quedan como una versión nueva y se pueden editar."
+            : ia === "sin-clave"
+              ? "La redacción con IA se activa cuando se carga la clave de Anthropic (ANTHROPIC_API_KEY). Mientras tanto se cargó el texto sugerido armado con los datos."
+              : "No se pudo redactar con IA en este momento. Los textos quedaron como estaban."}
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <label className="block">
           <span className="text-xs font-medium">Bajada principal</span>
@@ -363,5 +390,66 @@ function Editor({ v, qs }: { v: ReportView; qs: string }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// Chequeos de coherencia entre los textos, los números ajustados y los datos.
+// Solo los ve el equipo: sirven para no publicar un reporte que se contradiga.
+function parseNumber(raw: string) {
+  const clean = raw.replace(/[^0-9,.-]/g, "").replace(/\./g, "").replace(",", ".");
+  const n = Number(clean);
+  return clean && Number.isFinite(n) ? n : null;
+}
+
+function consistencyIssues(v: ReportView): string[] {
+  const issues: string[] = [];
+  const label = v.client.resultLabel.toLowerCase();
+  const the = /(as|ones)$/.test(label) ? "las" : "los";
+  const text = `${v.edits.intro}\n${v.edits.conclusions}`.toLowerCase();
+  const t = v.totals;
+  const p = v.prevTotals;
+  const up = /(subi|crec|aument|mejor|récord|record)/;
+  const down = /(baj|cay|disminu|empeor)/;
+  const subject = new RegExp(`(${label}|resultados|ventas)[^.\\n]{0,25}?(subieron|crecieron|aumentaron|bajaron|cayeron|disminuyeron)`, "g");
+
+  if (p.results > 0) {
+    const d = t.results / p.results - 1;
+    const real = Math.abs(d) < 0.005 ? null : d > 0 ? "up" : "down";
+    const said = new Set<string>();
+    for (const m of text.matchAll(subject)) said.add(up.test(m[2]) ? "up" : down.test(m[2]) ? "down" : "");
+    if (said.has("up") && said.has("down")) {
+      issues.push(`Los textos se contradicen: en un lugar dicen que ${the} ${label} subieron y en otro que bajaron.`);
+    }
+    if (real && said.size > 0 && !said.has(real)) {
+      issues.push(`Los textos dicen que ${the} ${label} ${real === "up" ? "bajaron" : "subieron"}, pero los datos muestran que ${real === "up" ? "subieron" : "bajaron"} ${Math.abs(Math.round(d * 100))}%.`);
+    } else if (real && said.size === 2) {
+      issues.push(`Según los datos, ${the} ${label} ${real === "up" ? "subieron" : "bajaron"} ${Math.abs(Math.round(d * 100))}%.`);
+    }
+  }
+
+  const ov = v.edits.overrides.results;
+  if (ov) {
+    const n = parseNumber(ov.value);
+    if (n !== null && Math.abs(n - t.results) >= 1) {
+      issues.push(
+        `El total de ${label} está ajustado a ${ov.value}, pero Meta y Google suman ${num(t.results)}. ${ov.note ? "El motivo se muestra en el reporte." : "Agregá el motivo para que el cliente entienda la diferencia."}`,
+      );
+    }
+  }
+  return issues;
+}
+
+function ConsistencyWarnings({ v }: { v: ReportView }) {
+  const issues = consistencyIssues(v);
+  if (issues.length === 0) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-warning/60 bg-warning/10 p-4 text-sm print:hidden">
+      <div className="font-medium">Revisá antes de publicar</div>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+        {issues.map((i) => (
+          <li key={i}>{i}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
