@@ -106,6 +106,8 @@ export interface Meeting {
 
 export type TaskStatus = "pendiente" | "en_curso" | "hecho";
 export type Area = "Trafficker" | "Creativo" | "Comercial";
+/** Cada cuánto se repite una tarea. Al marcarla hecha se crea la siguiente. */
+export type Recurrence = "semanal" | "quincenal" | "mensual";
 
 export interface Task {
   id: string;
@@ -116,6 +118,7 @@ export interface Task {
   assigneeId: string;
   due: string;
   status: TaskStatus;
+  recurrence?: Recurrence;
 }
 
 export interface User {

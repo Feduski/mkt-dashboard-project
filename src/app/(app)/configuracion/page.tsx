@@ -9,6 +9,7 @@ import { num } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/dashboard/bits";
+import { ConfigTabs } from "@/components/shell/config-tabs";
 import { cn } from "@/lib/utils";
 import type { Role, User } from "@/lib/types";
 import { removeUser, saveAgency, saveFx, saveUser } from "./actions";
@@ -46,7 +47,8 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Configuración" description="Usuarios y accesos, marca de cada agencia y tipo de cambio." />
+      <PageHeader title="Configuración" description="Usuarios y accesos, marca de cada agencia, tipo de cambio y conexiones con las plataformas." />
+      <ConfigTabs active="general" />
 
       <Card>
         <CardHeader>

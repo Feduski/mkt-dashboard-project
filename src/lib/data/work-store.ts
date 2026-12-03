@@ -110,6 +110,31 @@ export function updateTask(id: string, changes: Partial<Omit<Task, "id" | "clien
   if (t) Object.assign(t, changes);
 }
 
+/** Fecha de la próxima repetición de una tarea recurrente. */
+export function nextDue(due: string, rec: NonNullable<Task["recurrence"]>) {
+  const d = new Date(`${due}T12:00:00Z`);
+  if (rec === "mensual") {
+    const day = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + 1);
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(day, last));
+  } else {
+    d.setUTCDate(d.getUTCDate() + (rec === "semanal" ? 7 : 14));
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+/** Si la tarea es recurrente y se cerró, crea la siguiente (una sola vez). */
+export function spawnNextOccurrence(id: string) {
+  const s = state();
+  const t = s.tasks.find((x) => x.id === id);
+  if (!t?.recurrence || t.status !== "hecho") return;
+  const due = nextDue(t.due, t.recurrence);
+  const exists = s.tasks.some((x) => x.clientId === t.clientId && x.title === t.title && x.recurrence === t.recurrence && x.due === due);
+  if (!exists) addTask({ clientId: t.clientId, title: t.title, area: t.area, assigneeId: t.assigneeId, due, status: "pendiente", recurrence: t.recurrence });
+}
+
 export function deleteTask(id: string) {
   const s = state();
   s.tasks = s.tasks.filter((x) => x.id !== id);
