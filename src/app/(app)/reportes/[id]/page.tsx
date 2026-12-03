@@ -4,13 +4,15 @@ import { History, Pencil, Sparkles } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { agencyName, getReportView, userName, type ReportView } from "@/lib/data/queries";
 import { allAgencies } from "@/lib/data/work-store";
-import { KPI_KEYS, REPORT_SECTIONS, type KpiKey } from "@/lib/data/report-store";
+import { KPI_KEYS, REPORT_SECTIONS } from "@/lib/data/report-store";
+import { kpiLabels, kpiValues } from "@/components/reports/kpis";
 import { parseFilters, withFilters } from "@/lib/filters";
 import { dateTime, money, num, pct, shortDate } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Delta, PlatformBadge, ReportStatusBadge } from "@/components/dashboard/bits";
-import { PrintButton, ReportChart } from "@/components/reports/report-chart";
+import { ReportChart } from "@/components/reports/report-chart";
+import { DownloadPdfButton } from "@/components/reports/download-pdf-button";
 import { BenchmarkView } from "@/components/reports/benchmark-view";
 import { changeStatus, draftWithAI, saveReport } from "../actions";
 import { aiEnabled } from "@/lib/ai";
@@ -62,7 +64,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               )}
             </>
           )}
-          <PrintButton />
+          <DownloadPdfButton reportId={id} />
         </div>
       </div>
 
@@ -70,7 +72,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <div className="min-w-0">
           {v.canEdit && !isBenchmark && <ConsistencyWarnings v={v} />}
           {editing && <Editor v={v} qs={qs} ia={typeof sp.ia === "string" ? sp.ia : undefined} />}
-          {isBenchmark ? <BenchmarkView client={v.client.name} /> : <ReportBody v={v} />}
+          {isBenchmark ? <BenchmarkView clientId={v.client.id} client={v.client.name} author={userName(r.updatedBy)} date={r.periodStart} /> : <ReportBody v={v} />}
         </div>
         {v.canEdit && (
           <aside className="space-y-4 print:hidden">
@@ -106,36 +108,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       </div>
     </div>
   );
-}
-
-const kpiLabels: Record<KpiKey, string> = {
-  spend: "Inversión",
-  results: "Resultados",
-  cpr: "Costo por resultado",
-  roas: "ROAS",
-  ctr: "CTR",
-  impressions: "Impresiones",
-};
-
-function kpiValues(v: ReportView) {
-  const t = v.totals;
-  const p = v.prevTotals;
-  const cur = v.currency;
-  const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
-  const d = (a: number, b: number) => (b > 0 ? a / b - 1 : undefined);
-  const cpr = ratio(t.spend, t.results);
-  const pcpr = ratio(p.spend, p.results);
-  const roas = ratio(t.revenue, t.spend);
-  const ctr = ratio(t.clicks, t.impressions);
-  const all: Record<KpiKey, { value: string; delta?: number; goodUp: boolean; show: boolean }> = {
-    spend: { value: money(t.spend, cur), delta: d(t.spend, p.spend), goodUp: true, show: true },
-    results: { value: num(t.results), delta: d(t.results, p.results), goodUp: true, show: true },
-    cpr: { value: cpr > 0 ? money(cpr, cur) : "—", delta: cpr > 0 && pcpr > 0 ? cpr / pcpr - 1 : undefined, goodUp: false, show: true },
-    roas: { value: num(roas, { decimals: 1 }), delta: d(roas, ratio(p.revenue, p.spend)), goodUp: true, show: roas > 0 },
-    ctr: { value: pct(ctr, 2), delta: d(ctr, ratio(p.clicks, p.impressions)), goodUp: true, show: true },
-    impressions: { value: num(t.impressions, { compact: true }), delta: d(t.impressions, p.impressions), goodUp: true, show: true },
-  };
-  return all;
 }
 
 function ReportBody({ v }: { v: ReportView }) {

@@ -26,15 +26,3 @@ export function ReportChart({ data, currency, resultLabel }: { data: { date: str
     </div>
   );
 }
-
-export function PrintButton() {
-  return (
-    <button
-      type="button"
-      onClick={() => window.print()}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-3 text-xs font-medium shadow-xs hover:bg-muted"
-    >
-      Descargar PDF
-    </button>
-  );
-}
