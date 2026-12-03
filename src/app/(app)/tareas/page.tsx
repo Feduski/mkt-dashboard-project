@@ -12,6 +12,7 @@ import { KpiCard, PageHeader } from "@/components/dashboard/bits";
 import { cn } from "@/lib/utils";
 import type { Area, Recurrence, TaskStatus } from "@/lib/types";
 import { createTask, editTask, importMeeting, moveTask, removeTask } from "./actions";
+import { ExportMenu, withFormat } from "@/components/modules/export-menu";
 
 type Group = "estado" | "area" | "persona" | "cliente";
 type View = "tablero" | "lista" | "calendario";
@@ -156,6 +157,12 @@ export default async function TareasPage({ searchParams }: { searchParams: Promi
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Reuniones y tareas" description="Los pendientes de cada reunión de Fathom y las tareas fijas de cada cliente, en calendario, lista o tablero.">
+        <ExportMenu
+          items={[
+            { kind: "xlsx", href: `/exportar/tareas${withFormat(withFilters(f), "xlsx")}`, label: "Excel", hint: "Todas las tareas del filtro (abiertas y hechas) y las reuniones en otra hoja" },
+            { kind: "csv", href: `/exportar/tareas${withFormat(withFilters(f), "csv")}`, label: "CSV", hint: "Solo las tareas, para Google Sheets o Notion" },
+          ]}
+        />
         <Link
           href={link({ recurrentes: verRecurrentes ? undefined : "1" })}
           className={cn("inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium shadow-xs", verRecurrentes ? "border-primary bg-accent text-accent-foreground" : "bg-card hover:bg-muted")}

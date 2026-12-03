@@ -258,6 +258,10 @@ export const reports: Report[] = [
   { id: "r11", clientId: "cafe", type: "mensual", title: "Reporte mensual · Octubre", periodStart: "2026-10-01", periodEnd: "2026-10-31", status: "publicado", version: 1, updatedAt: "2026-11-05T10:00:00", updatedBy: "u-lucas" },
   { id: "r12", clientId: "pila", type: "semanal", title: "Semanal · 16 al 22 nov", periodStart: "2026-11-16", periodEnd: "2026-11-22", status: "publicado", version: 1, updatedAt: "2026-11-23T13:00:00", updatedBy: "u-reyner" },
   { id: "r13", clientId: "pila", type: "semanal", title: "Semanal · 23 al 29 nov", periodStart: "2026-11-23", periodEnd: "2026-11-29", status: "borrador", version: 1, updatedAt: "2026-11-30T09:40:00", updatedBy: "u-reyner" },
+  { id: "r14", clientId: "barb", type: "benchmark", title: "Benchmark de competencia", periodStart: "2026-11-26", periodEnd: "2026-11-26", status: "publicado", version: 1, updatedAt: "2026-11-26T17:30:00", updatedBy: "u-lucas" },
+  { id: "r15", clientId: "retail", type: "benchmark", title: "Benchmark de competencia", periodStart: "2026-11-27", periodEnd: "2026-11-27", status: "publicado", version: 2, updatedAt: "2026-11-27T19:10:00", updatedBy: "u-martina" },
+  { id: "r16", clientId: "cafe", type: "benchmark", title: "Benchmark de competencia", periodStart: "2026-11-21", periodEnd: "2026-11-21", status: "publicado", version: 1, updatedAt: "2026-11-21T16:00:00", updatedBy: "u-lucas" },
+  { id: "r17", clientId: "pila", type: "benchmark", title: "Benchmark de competencia", periodStart: "2026-11-28", periodEnd: "2026-11-28", status: "borrador", version: 1, updatedAt: "2026-11-28T12:20:00", updatedBy: "u-reyner" },
 ];
 
 export const meetings: Meeting[] = [

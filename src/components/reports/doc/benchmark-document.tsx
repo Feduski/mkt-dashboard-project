@@ -12,7 +12,7 @@ export function BenchmarkDocument({ doc, date, author }: { doc: BenchmarkDoc; da
       <p>{doc.summary.intro}</p>
       <Leads items={doc.summary.bullets} />
 
-      <h2>Las marcas del cliente</h2>
+      <h2>{doc.clientBrands.heading ?? "Las marcas del cliente"}</h2>
       <p>{doc.clientBrands.intro}</p>
       <Table t={doc.clientBrands.table} />
 
@@ -49,7 +49,7 @@ export function BenchmarkDocument({ doc, date, author }: { doc: BenchmarkDoc; da
       <h2>Qué hace la competencia en comunicación</h2>
       <p>{doc.communication.intro}</p>
       <Leads items={doc.communication.bullets} />
-      <p>{doc.communication.regulatory}</p>
+      {doc.communication.regulatory && <p>{doc.communication.regulatory}</p>}
 
       <h2>Tarea: quién está pautando hoy</h2>
       <p>{doc.adsTask.intro}</p>

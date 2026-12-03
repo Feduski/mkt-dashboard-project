@@ -243,3 +243,20 @@ export function getPendingImport<T>(id: string, by: string): PendingImport<T> | 
 export function dropPendingImport(id: string) {
   pending.__pendingImports?.delete(id);
 }
+
+// --- Backup (Configuración) --------------------------------------------------
+
+export type WorkSnapshot = Omit<WorkState, "seq">;
+
+/** Copia de todo lo editable de los módulos, para el backup descargable. */
+export function exportWorkState(): WorkSnapshot {
+  const { seq: _seq, ...rest } = state();
+  void _seq;
+  return structuredClone(rest);
+}
+
+/** Reemplaza el estado con un backup ya validado. */
+export function importWorkState(snap: WorkSnapshot) {
+  const s = state();
+  Object.assign(s, structuredClone(snap));
+}

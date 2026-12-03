@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/dashboard/bits";
 import { Simulator } from "@/components/modules/simulator";
 import { cn } from "@/lib/utils";
 import { removeScenario, saveScenario } from "./actions";
+import { ExportMenu, withFormat } from "@/components/modules/export-menu";
 
 export default async function SimuladorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireRole("admin", "equipo");
@@ -48,6 +49,15 @@ export default async function SimuladorPage({ searchParams }: { searchParams: Pr
         title="Simulador"
         description="Si invierto X, ¿qué obtengo? Proyección con rango bajo, esperado y alto a partir de lo que rindió cada marca en los últimos 30 días."
       >
+        {scenarios.length > 0 && (
+          <ExportMenu
+            items={[
+              { kind: "pdf", href: `/pdf/presupuestos${qs}`, label: "PDF de presupuestos y escenarios", hint: "Con el mismo formato que los reportes" },
+              { kind: "xlsx", href: `/exportar/escenarios${withFormat(qs, "xlsx")}`, label: "Excel de escenarios", hint: "Inversión, resultados esperados, rango, costo y ROAS" },
+              { kind: "csv", href: `/exportar/escenarios${withFormat(qs, "csv")}`, label: "CSV de escenarios", hint: "Para Google Sheets" },
+            ]}
+          />
+        )}
         {selected && (
           <Link href={`/simulador${qs}`} className="text-sm text-primary hover:underline">
             + Nuevo escenario

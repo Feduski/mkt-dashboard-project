@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, DatabaseBackup, Download, Minus, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { clients } from "@/lib/data/seed";
 import { allAgencies, allUsers, getFxManual } from "@/lib/data/work-store";
@@ -12,7 +12,10 @@ import { PageHeader } from "@/components/dashboard/bits";
 import { ConfigTabs } from "@/components/shell/config-tabs";
 import { cn } from "@/lib/utils";
 import type { Role, User } from "@/lib/types";
-import { removeUser, saveAgency, saveFx, saveUser } from "./actions";
+import { cancelRestore, confirmRestore, removeUser, saveAgency, saveFx, saveUser, uploadBackup } from "./actions";
+import { getPendingImport } from "@/lib/data/work-store";
+import { parseBackup, type Backup } from "@/lib/backup";
+import { dateTime } from "@/lib/format";
 
 const roleLabel: Record<Role, string> = { admin: "Administrador", equipo: "Equipo", cliente: "Cliente" };
 const field = "mt-1 h-9 w-full rounded-md border bg-background px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -24,7 +27,9 @@ const PERMISSIONS: { label: string; admin: boolean; equipo: boolean | string; cl
   { label: "Presupuestos y consumo", admin: true, equipo: "sus clientes", cliente: false },
   { label: "Simulador y escenarios", admin: true, equipo: "sus clientes", cliente: false },
   { label: "Campañas y tareas", admin: true, equipo: "sus clientes", cliente: false },
-  { label: "Configuración", admin: true, equipo: false, cliente: false },
+  { label: "Descargar reportes y benchmarks en PDF", admin: true, equipo: "sus clientes", cliente: "solo publicados" },
+  { label: "Exportar presupuestos, escenarios y tareas", admin: true, equipo: "sus clientes", cliente: false },
+  { label: "Configuración y backup", admin: true, equipo: false, cliente: false },
 ];
 
 export default async function ConfiguracionPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -37,6 +42,11 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
   const creating = sp.nuevo === "1";
   const fx = await getFxRate();
   const manual = getFxManual();
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const restoreId = one("restaurar");
+  const pendingBackup = restoreId ? getPendingImport<Backup>(restoreId, me.id) : null;
+  const backupStatus = one("backup");
+  const backupReason = one("motivo");
 
   const access = (u: User) => {
     if (u.role === "admin") return "Todos los clientes";
@@ -234,6 +244,98 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
             </CardContent>
           </Card>
         </div>
+      </div>
+
+      <Card className="mt-4" id="backup">
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <DatabaseBackup className="size-4" /> Backup de los datos
+            </CardTitle>
+            <CardDescription>
+              Descargá en un archivo JSON todo lo que se cargó o editó en la app: reportes con sus versiones, presupuestos y cambios, escenarios, reuniones, tareas,
+              borradores de campaña, usuarios, marca de cada agencia y tipo de cambio. Subilo de nuevo para restaurar ese estado.
+            </CardDescription>
+          </div>
+          <a href="/exportar/backup" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+            <Download className="size-3.5" /> Descargar backup
+          </a>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {backupStatus === "restaurado" && <p className="rounded-lg border border-success/40 bg-success/10 px-4 py-2.5">Backup restaurado. Toda la app ya muestra los datos del archivo.</p>}
+          {backupStatus && backupStatus !== "restaurado" && (
+            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5">
+              {backupStatus === "vacio"
+                ? "Elegí un archivo de backup antes de subirlo."
+                : backupStatus === "grande"
+                  ? "El archivo pesa más de 4 MB; no parece un backup de esta app."
+                  : backupStatus === "vencido"
+                    ? "La vista previa venció. Subí el archivo de nuevo."
+                    : (backupReason ?? "No se pudo leer el backup.")}
+            </p>
+          )}
+          {pendingBackup ? (
+            <PendingRestore id={pendingBackup.id} source={pendingBackup.source} backup={pendingBackup.rows[0]} meId={me.id} />
+          ) : (
+            <form action={uploadBackup} className="flex flex-wrap items-center gap-2">
+              <input
+                type="file"
+                name="file"
+                accept="application/json,.json"
+                className="block text-sm file:mr-3 file:h-8 file:rounded-md file:border file:bg-card file:px-3 file:text-xs file:font-medium hover:file:bg-muted"
+              />
+              <button className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-3 text-xs font-medium hover:bg-muted">
+                <Upload className="size-3.5" /> Revisar backup
+              </button>
+              <span className="text-xs text-muted-foreground">Primero te mostramos qué trae; nada se reemplaza hasta que confirmes.</span>
+            </form>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Mientras la demo guarda todo en memoria, el backup es la forma de no perder lo cargado si se reinicia el servidor. Con Supabase la copia diaria es automática y esto queda como
+            respaldo manual.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PendingRestore({ id, source, backup, meId }: { id: string; source: string; backup: Backup; meId: string }) {
+  const parsed = parseBackup(JSON.stringify(backup));
+  const s = "summary" in parsed ? parsed.summary : null;
+  const stillAdmin = backup.data.work.users.some((u) => u.id === meId && u.role === "admin");
+  const items = s
+    ? [
+        [s.reports, "reportes y benchmarks"],
+        [s.budgets, "presupuestos"],
+        [s.scenarios, "escenarios"],
+        [s.tasks, "tareas"],
+        [s.meetings, "reuniones"],
+        [s.drafts, "borradores de campaña"],
+        [s.users, "usuarios"],
+      ]
+    : [];
+  return (
+    <div className="rounded-lg border-2 border-primary/30 bg-accent/40 px-4 py-3">
+      <div className="font-medium">¿Restaurar {source}?</div>
+      <div className="text-xs text-muted-foreground">
+        Generado el {dateTime(new Date(Date.parse(backup.exportedAt) - 3 * 3600 * 1000).toISOString())} por {backup.exportedBy}. Reemplaza todo lo que hay ahora en la app.
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {items.map(([n, l]) => (
+          <span key={l}>
+            <b className="tabular-nums">{n}</b> {l}
+          </span>
+        ))}
+      </div>
+      {!stillAdmin && <p className="mt-2 text-xs text-destructive">Tu usuario no figura como administrador en este backup: al restaurarlo vas a tener que volver a entrar con otro usuario.</p>}
+      <div className="mt-3 flex gap-2">
+        <form action={confirmRestore.bind(null, id)}>
+          <button className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90">Restaurar backup</button>
+        </form>
+        <form action={cancelRestore.bind(null, id)}>
+          <button className="h-8 rounded-md px-3 text-xs hover:bg-muted">Cancelar</button>
+        </form>
       </div>
     </div>
   );
