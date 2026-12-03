@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { KpiCard, PaceBadge, PageHeader, ProgressBar } from "@/components/dashboard/bits";
 import { cn } from "@/lib/utils";
 import { saveBudgets } from "./actions";
+import { ExportMenu, withFormat } from "@/components/modules/export-menu";
 
 const monthName: Record<string, string> = { "2026-10": "octubre", "2026-11": "noviembre", "2026-12": "diciembre" };
 
@@ -121,6 +122,15 @@ export default async function PresupuestosPage({ searchParams }: { searchParams:
           </>
         }
       >
+        {!editing && v.rows.length > 0 && (
+          <ExportMenu
+            items={[
+              { kind: "pdf", href: `/pdf/presupuestos${qs}`, label: "PDF de presupuestos y escenarios", hint: "Con el mismo formato que los reportes, para mandar al cliente o al equipo" },
+              { kind: "xlsx", href: `/exportar/presupuestos${withFormat(qs, "xlsx")}`, label: "Excel", hint: "Por marca, plan semanal, escenarios e historial de cambios en hojas separadas" },
+              { kind: "csv", href: `/exportar/presupuestos${withFormat(qs, "csv")}`, label: "CSV", hint: "Solo la tabla por marca, para Google Sheets" },
+            ]}
+          />
+        )}
         {!editing && v.rows.length > 0 && (
           <Link
             href={`/presupuestos${qs ? `${qs}&` : "?"}editar=1`}

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { clients } from "@/lib/data/seed";
-import { allAgencies, allUsers, deleteUser, setFxManual, updateAgency, upsertUser } from "@/lib/data/work-store";
+import { allAgencies, allUsers, deleteUser, dropPendingImport, getPendingImport, savePendingImport, setFxManual, updateAgency, upsertUser } from "@/lib/data/work-store";
+import { parseBackup, restoreBackup, type Backup } from "@/lib/backup";
 import type { Role } from "@/lib/types";
 
 function done(): never {
@@ -62,4 +63,35 @@ export async function saveFx(formData: FormData) {
   const v = Number(str(formData, "value").replace(",", "."));
   setFxManual(manual && Number.isFinite(v) && v > 0 ? v : null);
   done();
+}
+
+// --- Backup ------------------------------------------------------------------
+
+/** Sube un backup y lo deja en vista previa: todavía no reemplaza nada. */
+export async function uploadBackup(formData: FormData) {
+  const user = await requireRole("admin");
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) redirect("/configuracion?backup=vacio#backup");
+  if (file.size > 4 * 1024 * 1024) redirect("/configuracion?backup=grande#backup");
+  const parsed = parseBackup(await file.text());
+  if ("error" in parsed) redirect(`/configuracion?backup=error&motivo=${encodeURIComponent(parsed.error)}#backup`);
+  const id = savePendingImport({ by: user.id, source: file.name, rows: [parsed.backup], missing: [] });
+  redirect(`/configuracion?restaurar=${id}#backup`);
+}
+
+/** Confirma la restauración del backup en vista previa. */
+export async function confirmRestore(id: string) {
+  const user = await requireRole("admin");
+  const p = getPendingImport<Backup>(id, user.id);
+  if (!p) redirect("/configuracion?backup=vencido#backup");
+  restoreBackup(p.rows[0]);
+  dropPendingImport(id);
+  revalidatePath("/", "layout");
+  redirect("/configuracion?backup=restaurado#backup");
+}
+
+export async function cancelRestore(id: string) {
+  const user = await requireRole("admin");
+  if (getPendingImport(id, user.id)) dropPendingImport(id);
+  redirect("/configuracion#backup");
 }

@@ -40,7 +40,7 @@ export interface ReportVersion {
   note: string;
 }
 
-interface Entry {
+export interface Entry {
   report: Report;
   edits: ReportEdits | null; // null = todavía usa los textos sugeridos
   history: ReportVersion[];
@@ -103,4 +103,16 @@ function bump(e: Entry, by: string, status: ReportStatus, note: string) {
   const at = nowIso();
   e.report = { ...e.report, status, version: e.report.version + 1, updatedAt: at, updatedBy: by };
   e.history.push({ version: e.report.version, at, by, status, note });
+}
+
+// --- Backup (Configuración) --------------------------------------------------
+
+export type ReportSnapshot = Entry[];
+
+export function exportReportState(): ReportSnapshot {
+  return structuredClone([...store().values()]);
+}
+
+export function importReportState(entries: ReportSnapshot) {
+  globalStore.__reportStore = new Map(structuredClone(entries).map((e) => [e.report.id, e]));
 }
